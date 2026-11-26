@@ -1,5 +1,5 @@
 {
-  "name": "@misofm/yell",
+  "name": "@miraicloud/yell",
   "version": "0.1.0",
   "description": "Notifications for services, as an Effect program: describe what happened once, fan it out to Slack, Discord, webhooks and logs, without ever breaking the caller.",
   "keywords": [
@@ -12,16 +12,16 @@
     "cloudflare-workers",
     "typescript"
   ],
-  "homepage": "https://github.com/misofm/yell#readme",
+  "homepage": "https://github.com/miraicloud/yell#readme",
   "bugs": {
-    "url": "https://github.com/misofm/yell/issues"
+    "url": "https://github.com/miraicloud/yell/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/misofm/yell.git"
+    "url": "git+https://github.com/miraicloud/yell.git"
   },
   "license": "Apache-2.0",
-  "author": "Miso Labs, Inc.",
+  "author": "Studio Mirai, LLC",
   "type": "module",
   "sideEffects": false,
   "exports": {

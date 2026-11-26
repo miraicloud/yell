@@ -1,4 +1,4 @@
-// Copyright (c) Miso Labs, Inc.
+// Copyright (c) Studio Mirai, LLC
 // SPDX-License-Identifier: Apache-2.0
 
 /**
@@ -44,7 +44,7 @@ export interface YellOptions {
 /** Keys remembered at most; the oldest are forgotten first. */
 const MAX_KEYS = 1_000;
 
-export class Yell extends Context.Service<Yell, YellService>()("@misofm/yell/Yell") {
+export class Yell extends Context.Service<Yell, YellService>()("@miraicloud/yell/Yell") {
   static readonly make = (options: YellOptions): YellService => {
     const cooldown = Duration.toMillis(Duration.fromInputUnsafe(options.cooldown ?? Duration.minutes(10)));
     const now = options.now ?? Date.now;

@@ -1,4 +1,4 @@
-// Copyright (c) Miso Labs, Inc.
+// Copyright (c) Studio Mirai, LLC
 // SPDX-License-Identifier: Apache-2.0
 
 /** The log (Effect's logger: on Cloudflare, Workers Logs): a channel that is always there. */

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@misofm/yell",
+      "name": "@miraicloud/yell",
       "devDependencies": {
         "@types/bun": "1.4.2",
         "effect": "4.1.1",

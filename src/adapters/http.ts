@@ -1,4 +1,4 @@
-// Copyright (c) Miso Labs, Inc.
+// Copyright (c) Studio Mirai, LLC
 // SPDX-License-Identifier: Apache-2.0
 
 /** Posting JSON for the HTTP adapters: a timeout, and failures that never carry the URL. */

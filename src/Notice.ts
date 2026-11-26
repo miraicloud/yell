@@ -1,4 +1,4 @@
-// Copyright (c) Miso Labs, Inc.
+// Copyright (c) Studio Mirai, LLC
 // SPDX-License-Identifier: Apache-2.0
 
 /**
@@ -26,7 +26,7 @@ export const Notice = Schema.Struct({
   /** One line. */
   title: Text(LIMITS.title),
   level: Level,
-  /** What sent it, e.g. a Worker's name: `miso-share-currency-pool-service-testnet`. */
+  /** What sent it, e.g. a Worker's name: `currency-pool-service-testnet`. */
   source: Text(LIMITS.source),
   /** More detail, plain text. */
   body: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(LIMITS.body))),

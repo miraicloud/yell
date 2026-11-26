@@ -1,4 +1,4 @@
-// Copyright (c) Miso Labs, Inc.
+// Copyright (c) Studio Mirai, LLC
 // SPDX-License-Identifier: Apache-2.0
 
 /** Discord, through a channel webhook (https://discord.com/developers/docs/resources/webhook), as an embed. */

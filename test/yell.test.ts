@@ -1,11 +1,11 @@
-// Copyright (c) Miso Labs, Inc.
+// Copyright (c) Studio Mirai, LLC
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, test } from "bun:test";
 import { Effect, Schema } from "effect";
 import { type Channel, DeliveryFailed, decodeNotice, discord, discordMessage, LIMITS, log, type Notice, normalizeNotice, relay, slack, webhook, Yell } from "../src/index.ts";
 
-const notice: Notice = { title: "Pool stock low", level: "warning", source: "miso-share-currency-pool-service-testnet", fields: [{ name: "Compositions ready", value: "3" }] };
+const notice: Notice = { title: "Pool stock low", level: "warning", source: "currency-pool-service-testnet", fields: [{ name: "Compositions ready", value: "3" }] };
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 
 /** A channel that records what it got, or fails / crashes on demand. */
@@ -99,7 +99,7 @@ describe("adapters", () => {
     const http = capture();
     await run(slack({ webhookUrl: "https://hooks.slack.com/services/SECRET", fetch: http.fetch }).deliver({ ...notice, fields: [{ name: "who", value: "<!channel> <https://evil|x>" }], link: { label: "Status", url: "https://example.com" } }));
     const body = http.requests[0]!.body;
-    expect(body.text).toBe("WARNING: Pool stock low (miso-share-currency-pool-service-testnet)");
+    expect(body.text).toBe("WARNING: Pool stock low (currency-pool-service-testnet)");
     expect(body.blocks.map((b: { type: string }) => b.type)).toEqual(["header", "section", "actions", "context"]);
     expect(body.blocks[1].fields[0].text).toBe("*who*\n&lt;!channel&gt; &lt;https://evil|x&gt;");
   });
@@ -117,7 +117,7 @@ describe("adapters", () => {
     const http = capture();
     http.fail(404);
     const failed = await run(Effect.flip(slack({ webhookUrl: "https://hooks.slack.com/services/SECRET", fetch: http.fetch }).deliver(notice)));
-    expect(failed).toMatchObject({ _tag: "@misofm/yell/DeliveryFailed", channel: "slack", reason: "answered HTTP 404" });
+    expect(failed).toMatchObject({ _tag: "@miraicloud/yell/DeliveryFailed", channel: "slack", reason: "answered HTTP 404" });
     expect(JSON.stringify(failed)).not.toContain("SECRET");
     const unreachable = await run(Effect.flip(webhook({ url: "https://x.test/SECRET", fetch: () => Promise.reject(new TypeError("fetch failed")) }).deliver(notice)));
     expect(unreachable.reason).toBe("could not be reached");

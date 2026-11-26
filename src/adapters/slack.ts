@@ -1,4 +1,4 @@
-// Copyright (c) Miso Labs, Inc.
+// Copyright (c) Studio Mirai, LLC
 // SPDX-License-Identifier: Apache-2.0
 
 /** Slack, through an incoming webhook (https://api.slack.com/messaging/webhooks), as Block Kit. */

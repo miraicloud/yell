@@ -9,7 +9,7 @@ you always get back a report of what was delivered, skipped or failed.
 
 ```ts
 import { Effect } from "effect";
-import { discord, log, slack, Yell } from "@misofm/yell";
+import { discord, log, slack, Yell } from "@miraicloud/yell";
 
 const yell = Yell.make({
   channels: [
@@ -43,7 +43,7 @@ await Effect.runPromise(
 ## Install
 
 ```sh
-npm install @misofm/yell effect
+npm install @miraicloud/yell effect
 ```
 
 `effect` (4.1.x) is a peer dependency.
@@ -130,7 +130,7 @@ A channel is a name, an optional `minLevel`, and a `deliver` function:
 
 ```ts
 import { Effect } from "effect";
-import { type Channel, DeliveryFailed } from "@misofm/yell";
+import { type Channel, DeliveryFailed } from "@miraicloud/yell";
 
 const pager = (client: PagerClient): Channel => ({
   name: "pager",
@@ -154,7 +154,7 @@ lines: decode the body with `decodeNotice`, then send.
 ```ts
 // Receiving (for example a Cloudflare Worker with no public route, reached by service bindings)
 import { Effect } from "effect";
-import { decodeNotice, Yell } from "@misofm/yell";
+import { decodeNotice, Yell } from "@miraicloud/yell";
 
 const handle = (request: Request) =>
   Effect.gen(function* () {
@@ -189,4 +189,4 @@ listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[Apache-2.0](LICENSE) © Miso Labs, Inc.
+[Apache-2.0](LICENSE) © Studio Mirai, LLC
