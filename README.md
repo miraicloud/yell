@@ -3,7 +3,8 @@
 **Notifications for services, as an [Effect](https://effect.website) program.**
 
 Describe what happened once, as a `Notice`. Yell sends it to every channel at once: Slack,
-Discord, any webhook, your logs, or another Yell running as a notification service. Sending
+Discord, GitHub issues, any webhook, your logs, or another Yell running as a notification
+service. Sending
 **never fails and never throws**. A notification must not break the service that sends it, so
 you always get back a report of what was delivered, skipped or failed.
 
@@ -36,7 +37,7 @@ await Effect.runPromise(
 - **Quiet about repeats.** The same notice within a cooldown is held back, and the next one says how many were held back.
 - **Secure by default.**
   - Webhook URLs never appear in errors or logs.
-  - Slack text is escaped and Discord mentions are disabled, so a notice can't ping `@channel` or inject links.
+  - Slack text is escaped, Discord mentions are disabled and GitHub issue text is set in code, so a notice can't ping `@channel` or inject links.
   - Received notices are validated against a schema.
 - **Runs anywhere `fetch` does:** Cloudflare Workers (including service bindings), Bun and Node 20+.
 
@@ -117,12 +118,34 @@ HTTP adapters also take:
 | `log()` | A log line at the notice's level, through Effect's logger (Workers Logs on Cloudflare). It always works, so keep it as a fallback. |
 | `slack({ webhookUrl })` | Block Kit through a [Slack incoming webhook](https://api.slack.com/messaging/webhooks): a header, the body, the fields, a link button, and the level and source. |
 | `discord({ webhookUrl, username? })` | One embed through a [Discord webhook](https://discord.com/developers/docs/resources/webhook), coloured by level and kept within Discord's 6 000-character embed limit. |
+| `githubIssue({ repo, token })` | An issue in a repository, or a comment on the open issue for the same key. See [GitHub issues](#github-issues). |
 | `webhook({ url, headers? })` | The notice itself, as JSON, to any endpoint. |
 | `relay({ binding, url? })` | The notice as JSON to another Yell, such as a notification service behind a Cloudflare service binding. |
 
 **Retries:** an attempt is retried after a `429`, a `5xx`, a timeout or no answer. Yell waits for
 `Retry-After` (at most 5 s), or 500 ms if there isn't one. Any other `4xx` fails at once,
 because a bad webhook won't get better.
+
+### GitHub issues
+
+```ts
+githubIssue({
+  repo: "acme/inventory-service",
+  token: env.GITHUB_TOKEN,
+  minLevel: "warning",
+  labels: (notice) => (notice.level === "critical" ? ["urgent"] : []),
+});
+```
+
+A notice opens an issue, unless an open issue already has the same key (`key`, or `source` +
+`title`): then it adds a comment there. A problem that keeps coming back stays one issue, with a
+comment each time it reaches GitHub (at most once per `cooldown`). Once someone closes the
+issue, the next notice opens a new one.
+
+- **Finding the issue:** issues Yell opens carry a label (`label`, default `yell`) and a hidden marker with the key. Each notice lists the 100 most recently updated open issues with that label and looks for the marker. That's one `GET`, then one `POST`.
+- **Token:** a fine-grained personal access token with **Issues: Read and write** on the repository, or a GitHub App installation token. GitHub creates the label on the first issue if the token is allowed to. Otherwise, create the label yourself.
+- **Options:** `label`, `labels` (more labels for a new issue: a list, or a function of the notice), `assignees`, and `apiUrl` for GitHub Enterprise Server (`https://github.example.com/api/v3`).
+- **Limits:** two notices with the same key arriving at once, from different isolates, can open two issues. A failure says which step failed, such as `opening an issue answered HTTP 422`.
 
 ### Writing a channel
 
@@ -173,6 +196,7 @@ Limit the request body size before decoding: a notice is a few KiB at most.
 - **Webhook URLs are credentials.** Keep them in secrets, not code. Adapters never put them in a `DeliveryFailed` reason or a log.
 - **Slack:** field text is escaped (`&`, `<`, `>`), so a notice can't mention `@channel` or `@here` or make links. The header and body are plain text.
 - **Discord:** `allowed_mentions` is empty, so nothing in a notice pings anyone.
+- **GitHub:** a notice's text goes in a code block (the body) or code spans (everything else), where GitHub links no `@mentions` or `#references` and formats nothing. In issue titles, which can't hold code, `@` and `#` are each followed by an invisible word joiner. The token is a credential, like a webhook URL.
 - **Received notices:** decode untrusted JSON with `decodeNotice`. Only `https` links are kept.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `githubIssue`: a notice opens a GitHub issue, or comments on the open issue for its key, so a recurring problem stays one issue. Notice text is set in code, so it can't mention anyone or reference issues.
+- `githubIssueMessage`, `githubCommentMessage` and `githubKeyMarker` show what it posts.
+
 ## 0.1.0
 
 First release.

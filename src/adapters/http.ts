@@ -1,7 +1,7 @@
 // Copyright (c) Studio Mirai, LLC
 // SPDX-License-Identifier: Apache-2.0
 
-/** Posting JSON for the HTTP adapters: a timeout, and failures that never carry the URL. */
+/** JSON over HTTP for the adapters: a timeout, retries, and failures that never carry the URL. */
 
 import { Duration, Effect } from "effect";
 import { DeliveryFailed } from "../Channel.ts";
@@ -37,15 +37,27 @@ interface Attempt {
 
 const drain = (response: Response) => Effect.promise(() => response.body?.cancel() ?? Promise.resolve());
 
-export const postJson = (channel: string, fetcher: Fetch, url: string, body: unknown, options: PostOptions = {}, headers: Record<string, string> = {}) => {
+/** One request: JSON out when `body` is given; headers added to the defaults. */
+export interface JsonRequest {
+  readonly method: "GET" | "POST";
+  readonly url: string;
+  readonly body?: unknown;
+  readonly headers?: Record<string, string>;
+}
+
+/**
+ * Sends `request` with a timeout and retries (`PostOptions`), then reads the answer with `read`.
+ * A failure names the channel and why, never the URL or a header (credentials).
+ */
+const send = <A>(channel: string, fetcher: Fetch, request: JsonRequest, options: PostOptions, read: (response: Response) => Promise<A>) => {
   const timeoutMillis = options.timeoutMillis ?? 5_000;
-  const attempt: Effect.Effect<void, Attempt> = Effect.tryPromise({
+  const attempt: Effect.Effect<A, Attempt> = Effect.tryPromise({
     try: () =>
       fetcher(
-        new Request(url, {
-          method: "POST",
-          headers: { "content-type": "application/json", ...headers },
-          body: JSON.stringify(body),
+        new Request(request.url, {
+          method: request.method,
+          headers: { ...(request.body !== undefined ? { "content-type": "application/json" } : {}), ...request.headers },
+          ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),
           signal: AbortSignal.timeout(timeoutMillis),
         }),
       ),
@@ -53,11 +65,11 @@ export const postJson = (channel: string, fetcher: Fetch, url: string, body: unk
   }).pipe(
     Effect.flatMap((response) =>
       response.ok
-        ? Effect.asVoid(drain(response))
+        ? Effect.tryPromise({ try: () => read(response), catch: (): Attempt => ({ reason: "answered with something unexpected", retry: false, response }) })
         : drain(response).pipe(Effect.andThen(Effect.fail<Attempt>({ reason: `answered HTTP ${response.status}`, retry: response.status === 429 || response.status >= 500, response }))),
     ),
   );
-  const go = (left: number): Effect.Effect<void, DeliveryFailed> =>
+  const go = (left: number): Effect.Effect<A, DeliveryFailed> =>
     attempt.pipe(
       Effect.catch((e) =>
         e.retry && left > 0 ? Effect.sleep(Duration.millis(retryDelay(e.response))).pipe(Effect.andThen(go(left - 1))) : Effect.fail(new DeliveryFailed({ channel, reason: e.reason })),
@@ -65,6 +77,14 @@ export const postJson = (channel: string, fetcher: Fetch, url: string, body: unk
     );
   return go(options.retries ?? 1);
 };
+
+/** Posts `body` as JSON; the answer is ignored. */
+export const postJson = (channel: string, fetcher: Fetch, url: string, body: unknown, options: PostOptions = {}, headers: Record<string, string> = {}) =>
+  send(channel, fetcher, { method: "POST", url, body, headers }, options, async (response) => void (await response.body?.cancel()));
+
+/** Sends `request` and reads the answer as JSON (unchecked: decode it before use). */
+export const requestJson = (channel: string, fetcher: Fetch, request: JsonRequest, options: PostOptions = {}) =>
+  send(channel, fetcher, request, options, (response): Promise<unknown> => response.json());
 
 /** `text` cut to `max` characters, with an ellipsis when cut. */
 export const clip = (text: string, max: number) => ([...text].length <= max ? text : `${[...text].slice(0, max - 1).join("")}…`);

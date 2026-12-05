@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { Effect, Schema } from "effect";
-import { type Channel, DeliveryFailed, decodeNotice, discord, discordMessage, LIMITS, log, type Notice, normalizeNotice, relay, slack, webhook, Yell } from "../src/index.ts";
+import { type Channel, DeliveryFailed, decodeNotice, discord, discordMessage, githubCommentMessage, githubIssue, githubIssueMessage, githubKeyMarker, LIMITS, log, type Notice, normalizeNotice, relay, slack, webhook, Yell } from "../src/index.ts";
 
 const notice: Notice = { title: "Pool stock low", level: "warning", source: "currency-pool-service-testnet", fields: [{ name: "Compositions ready", value: "3" }] };
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
@@ -157,5 +157,85 @@ describe("adapters", () => {
     expect(http.requests[0]!.url).toBe("https://yell.internal/notices");
     expect(await run(decodeNotice(http.requests[0]!.body))).toEqual(notice);
     expect(Schema.is(Schema.String)(http.requests[0]!.headers.get("content-type"))).toBe(true);
+  });
+});
+
+describe("githubIssue", () => {
+  /** A fake GitHub: the open issues it lists, and what was asked of it. */
+  const fakeGitHub = (open: unknown = [], status: Partial<Record<"GET" | "POST", number>> = {}) => {
+    const requests: Array<{ method: string; url: string; body: any; headers: Headers }> = [];
+    return {
+      requests,
+      fetch: async (request: Request) => {
+        requests.push({ method: request.method, url: request.url, body: request.method === "POST" ? await request.json() : undefined, headers: request.headers });
+        const code = status[request.method as "GET" | "POST"] ?? (request.method === "POST" ? 201 : 200);
+        return code >= 400 ? new Response("{}", { status: code }) : Response.json(request.method === "GET" ? open : { number: 7 }, { status: code });
+      },
+    };
+  };
+  const channel = (http: ReturnType<typeof fakeGitHub>, more: Partial<Parameters<typeof githubIssue>[0]> = {}) =>
+    githubIssue({ repo: "miraicloud/yell", token: "ghp_SECRET", fetch: http.fetch, retries: 0, ...more });
+
+  test("opens an issue, labelled, when none is open for the key", async () => {
+    const http = fakeGitHub([{ number: 3, body: "something else" }]);
+    await run(channel(http, { labels: (n) => [n.level, "yell"], assignees: ["octocat"] }).deliver(notice));
+    const [list, create] = http.requests;
+    expect(list).toMatchObject({ method: "GET", url: "https://api.github.com/repos/miraicloud/yell/issues?state=open&labels=yell&sort=updated&direction=desc&per_page=100" });
+    expect(list!.headers.get("authorization")).toBe("Bearer ghp_SECRET");
+    expect(list!.headers.get("x-github-api-version")).toBe("2022-11-28");
+    expect(list!.headers.get("user-agent")).toBeTruthy();
+    expect(create).toMatchObject({ method: "POST", url: "https://api.github.com/repos/miraicloud/yell/issues" });
+    expect(create!.body).toEqual({ ...githubIssueMessage(notice), labels: ["yell", "warning"], assignees: ["octocat"] });
+    expect(create!.body.body).toContain(githubKeyMarker(notice));
+    expect(http.requests).toHaveLength(2);
+  });
+
+  test("comments on the open issue for the key instead, skipping pull requests", async () => {
+    const marker = githubKeyMarker(notice);
+    const http = fakeGitHub([{ number: 5, body: `pr\n${marker}`, pull_request: {} }, { number: 9, body: `issue\n${marker}\n` }, null]);
+    await run(channel(http).deliver(notice));
+    expect(http.requests[1]).toMatchObject({ method: "POST", url: "https://api.github.com/repos/miraicloud/yell/issues/9/comments", body: githubCommentMessage(notice) });
+    expect(http.requests).toHaveLength(2);
+  });
+
+  test("the key marker can't be cut short or matched by a longer key", () => {
+    const marker = githubKeyMarker({ ...notice, key: "a --> b\nc" });
+    expect(marker).toBe("<!-- yell:key a%20--%3E%20b%0Ac -->");
+    expect(githubKeyMarker({ ...notice, key: "a --> b\nc!" }).includes(marker)).toBe(false);
+  });
+
+  test("a notice's text is set in code, so it can't mention, reference or format", () => {
+    const sneaky: Notice = {
+      ...notice,
+      title: "@everyone see #1",
+      body: "@octocat fixes #12\n```\n<img src=x> **bold**",
+      fields: [{ name: "a|b", value: "`@x` | #2\nnext" }],
+      link: { label: "]] @y", url: "https://example.com/a(b)<c>" },
+    };
+    const { title, body } = githubIssueMessage(sneaky);
+    expect(title).toBe("@\u2060everyone see #\u20601");
+    // The body's fence is longer than any run of backticks in it.
+    expect(body).toContain("````text\n@octocat fixes #12\n```\n<img src=x> **bold**\n````");
+    expect(body).toContain("| ` a\\|b ` | `` `@x` \\| #2 next `` |");
+    expect(body).toContain("[` ]] @y `](<https://example.com/a(b)%3Cc%3E>)");
+    expect(body).toContain("🟠 **Warning** · from ` currency-pool-service-testnet `");
+    expect(githubCommentMessage(sneaky).body.startsWith("🟠 **Warning** ` @everyone see #1 ` · from")).toBe(true);
+  });
+
+  test("a failure says which step, without the token", async () => {
+    const forbidden = await run(Effect.flip(channel(fakeGitHub([], { GET: 403 })).deliver(notice)));
+    expect(forbidden).toMatchObject({ channel: "github", reason: "listing open issues answered HTTP 403" });
+    const invalid = await run(Effect.flip(channel(fakeGitHub([], { POST: 422 })).deliver(notice)));
+    expect(invalid.reason).toBe("opening an issue answered HTTP 422");
+    const odd = await run(Effect.flip(channel(fakeGitHub({ message: "?" })).deliver(notice)));
+    expect(odd.reason).toBe("listing open issues answered with something unexpected");
+    expect(JSON.stringify([forbidden, invalid, odd])).not.toContain("SECRET");
+  });
+
+  test("works with GitHub Enterprise Server and its own label", async () => {
+    const http = fakeGitHub();
+    await run(channel(http, { apiUrl: "https://git.example.com/api/v3/", label: "alerts & pages" }).deliver(notice));
+    expect(http.requests[0]!.url).toBe("https://git.example.com/api/v3/repos/miraicloud/yell/issues?state=open&labels=alerts%20%26%20pages&sort=updated&direction=desc&per_page=100");
+    expect(http.requests[1]!.body.labels).toEqual(["alerts & pages"]);
   });
 });

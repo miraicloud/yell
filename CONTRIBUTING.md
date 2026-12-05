@@ -5,7 +5,7 @@ Issues and pull requests are welcome.
 - `bun install`, then `bun run check` (typecheck, tests, build) must pass.
 - New behaviour comes with a test in `test/`.
 - A new adapter follows the existing ones:
-  - posts through `postJson`;
+  - sends through `postJson` (or `requestJson`, when it needs the answer);
   - takes `name`, `minLevel` and `PostOptions`;
   - escapes or neutralises anything the destination would interpret (mentions, markup);
   - never puts credentials in a `DeliveryFailed` reason.
